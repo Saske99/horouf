@@ -222,3 +222,6 @@
 .code-row { display: flex; align-items: center; gap: 8px; }
 .code-row .badge { white-space: nowrap; font-size: .95rem; padding: 9px 12px; }
 .code-row button { white-space: nowrap; }
+.app-head { position: relative; flex-wrap: nowrap; justify-content: flex-start; }
+.app-head .row { position: absolute; left: 14px; top: 10px; gap: 7px; }
+.app-head .icon-btn { height: 42px; padding: 0 11px; white-space: nowrap; }
