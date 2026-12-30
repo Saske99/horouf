@@ -1212,7 +1212,6 @@
       state.submittedEarly = true;
       setFormDisabled(true);
       syncAnswersNow(true, true);
-      toast("تم إرسال إجاباتك — يمكنك متابعة اللاعبين الآن");
     };
     $("voteAcceptBtn").onclick = () => lockVote("accept");
     $("voteRejectBtn").onclick = () => lockVote("reject");
