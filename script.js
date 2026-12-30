@@ -227,7 +227,7 @@
             state.serverOffsetMs = off;
           }
         });
-        $("modeLabel").textContent = "متصل بـ Firebase Realtime Database";
+        $("modeLabel").textContent = "حرف واحد… وعقلك على المحك";
       } catch { toast("تعذر الاتصال بـ Firebase"); }
     }
 
@@ -575,6 +575,9 @@
     }
 
     function startRound() {
+      if (state.room?.hostSpectateOnly && getActivePlayers(state.room).filter(p => p.online !== false).length < 2) {
+        return toast("وضع الحكم يحتاج لاعبين اثنين على الأقل");
+      }
       sfx.ensure();
       const duration = ROUND_DURATION_SEC;
       const now = nowServer();
@@ -773,6 +776,10 @@
         $("waitingHostMsg").classList.toggle("hidden", isHost);
         if (isHost) {
           const spectateOn = Boolean(r.hostSpectateOnly);
+          const count = getActivePlayers(r).filter(p => p.online !== false).length;
+          const short = spectateOn && count < 2;
+          $("startRoundBtn").disabled = short;
+          $("startRoundBtn").textContent = short ? `بانتظار لاعبين اثنين (${count}/2)` : "ابدأ الجولة";
           $("toggleHostSpectateBtn").textContent = spectateOn
             ? "⚖️ الهوست: حكم (بدون لعب)"
             : "🎮 الهوست: مشارك";
@@ -1607,4 +1614,16 @@
       localStorage.setItem("horouf_theme", t);
     }
     setTheme(localStorage.getItem("horouf_theme") || "dark");
-    $("themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+    $("themeBtn").onclick = (e) => {
+      const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+      if (!document.startViewTransition) return setTheme(next);
+      const box = e.currentTarget.getBoundingClientRect();
+      const x = box.left + box.width / 2, y = box.top + box.height / 2;
+      const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      document.startViewTransition(() => setTheme(next)).ready.then(() => {
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+          { duration: 600, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }
+        );
+      });
+    };

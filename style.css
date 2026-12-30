@@ -215,3 +215,10 @@
 .pw input { flex: 1; min-width: 0; }
 .remember { display: flex; align-items: center; gap: 8px; }
 .remember input { width: 20px; height: 20px; padding: 0; accent-color: #e09f24; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+.app-head { flex-wrap: wrap; }
+.app-head #modeLabel { white-space: nowrap; font-size: .85rem; }
+.code-row { display: flex; align-items: center; gap: 8px; }
+.code-row .badge { white-space: nowrap; font-size: .95rem; padding: 9px 12px; }
+.code-row button { white-space: nowrap; }

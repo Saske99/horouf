@@ -11,13 +11,12 @@
 </head>
 <body>
   <div class="app">
-    <header class="card between">
+    <header class="card between app-head">
       <div>
         <div class="brand">حر<span>وف</span></div>
-        <p class="muted" id="modeLabel">وضع المعاينة المحلي</p>
+        <p class="muted" id="modeLabel">حرف واحد… وعقلك على المحك</p>
       </div>
       <div class="row">
-        <span class="badge emerald hidden" id="roomBadge"></span>
         <button class="icon-btn" id="themeBtn" title="المظهر">☀️</button>
         <button class="icon-btn hidden" id="soundBtn" title="الصوت">🔊</button>
         <button class="icon-btn btn-rose hidden" id="leaveBtn">خروج</button>
@@ -53,7 +52,10 @@
           <h3>غرفة الانتظار</h3>
           <p class="muted" id="hostNameLabel"></p>
         </div>
-        <button class="icon-btn btn-sky" id="copyCodeBtn">نسخ الكود</button>
+        <div class="code-row">
+          <span class="badge emerald hidden" id="roomBadge"></span>
+          <button class="icon-btn btn-sky" id="copyCodeBtn">نسخ الكود</button>
+        </div>
       </div>
       <div class="stack" id="lobbyPlayers"></div>
       <div id="hostControls" class="stack hidden">
