@@ -574,7 +574,7 @@
       return srcList[secureRandomInt(srcList.length)];
     }
 
-    function startRound() {
+    function startRound(nextNum) {
       if (state.room?.hostSpectateOnly && getActivePlayers(state.room).filter(p => p.online !== false).length < 2) {
         return toast("وضع الحكم يحتاج لاعبين اثنين على الأقل");
       }
@@ -583,7 +583,7 @@
       const now = nowServer();
       const spinDuration = 2200;
       const lockHoldDuration = 1800;
-      const roundNum = state.room.roundNum || 1;
+      const roundNum = typeof nextNum === "number" ? nextNum : (state.room.roundNum || 1);
       const isHardRound = (roundNum % 5 === 0);
       const usedLetters = state.room.usedLetters || [];
       const letter = pickLetter(usedLetters, isHardRound);
@@ -599,6 +599,7 @@
 
       const patch = {
         status: "spinning",
+        roundNum,
         isHardRound,
         duration,
         letter: finalLetter,
@@ -931,6 +932,8 @@
           const rem = Math.max(0, Math.min(maxDuration, rawRem));
           const secLeft = Math.ceil(rem);
           $("playTimer").textContent = fmtTime(rem);
+          $("timeBar").style.width = (rem / maxDuration * 100) + "%";
+          $("timeBar").classList.toggle("urgent", rem <= 10);
           $("playTimer").classList.toggle("urgent", rem <= 10);
           if (secLeft > 0 && secLeft <= 10 && secLeft !== state.lastBeepSec) {
             state.lastBeepSec = secLeft;
@@ -1371,7 +1374,7 @@
       toast("تم تصفير النقاط وبدء مباراة جديدة");
     };
 
-    $("nextRoundBtn").onclick = () => patchRoom({ roundNum: (state.room.roundNum || 1) + 1, status: "lobby" });
+    $("nextRoundBtn").onclick = () => startRound((state.room.roundNum || 1) + 1);
 
 
     let devAuthenticated = false;
