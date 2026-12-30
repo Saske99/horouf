@@ -197,6 +197,7 @@
       return Date.now() + (state.serverOffsetMs || 0);
     }
     function showScreen(id) {
+      if (id !== "reviewScreen") $("aiOverlay").classList.add("hidden");
       ["authScreen","lobbyScreen","spinScreen","playScreen","reviewScreen","resultsScreen","devScreen"]
         .forEach(s => $(s).classList.toggle("hidden", s !== id));
     }
@@ -768,13 +769,14 @@
           </div>
         `).join("");
         $("hostControls").classList.toggle("hidden", !isHost);
+        $("toggleHostSpectateBtn").classList.add("hidden");
         $("waitingHostMsg").classList.toggle("hidden", isHost);
         if (isHost) {
           const spectateOn = Boolean(r.hostSpectateOnly);
           $("toggleHostSpectateBtn").textContent = spectateOn
-            ? "وضع الهوست: مشاهد فقط (بدون لعب)"
-            : "وضع الهوست: مشارك (يقدر يراقب بعد الإرسال)";
-          $("toggleHostSpectateBtn").className = spectateOn ? "btn-gold" : "btn-sky";
+            ? "⚖️ الهوست: حكم (بدون لعب)"
+            : "🎮 الهوست: مشارك";
+          $("toggleHostSpectateBtn").className = "mode-switch" + (spectateOn ? " on" : "");
         }
       }
 
@@ -950,6 +952,7 @@
 
       if (r.status === "review") {
         showScreen("reviewScreen");
+        $("aiOverlay").classList.toggle("hidden", Boolean(r.judged));
         $("reviewLetter").textContent = r.letter;
         $("reviewWildcard").textContent = r.wildcard || "";
         const activePlayers = getActivePlayers(r);
@@ -998,7 +1001,7 @@
 
         const approveBtn = $("approveReviewBtn");
         approveBtn.disabled = iApproved || !currentPlayer || !r.judged;
-        approveBtn.textContent = !r.judged ? "الذكاء الاصطناعي دا يحكّم..." : iApproved
+        approveBtn.textContent = iApproved
           ? "تمت موافقتك (بانتظار البقية)"
           : (isLast ? "قبول وعرض النتائج" : "قبول");
 
@@ -1255,7 +1258,7 @@
         try {
           if (!JUDGE_URL) throw new Error("no url");
           const idToken = await firebase.auth().currentUser.getIdToken();
-          const res = await fetch(JUDGE_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: r.code, idToken }) });
+          const res = await fetch(JUDGE_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: r.code, idToken }), signal: AbortSignal.timeout(20000) });
           if (!res.ok) throw new Error(res.status);
           const { verdicts } = await res.json();
           if (state.room?.status === "review") await patchRoom({ verdicts, judged: true });
@@ -1400,19 +1403,21 @@
           closed: "مغلقة"
         };
         const pNames = players.map(p => `${p.name} (${p.score || 0})`).join("، ") || "لا يوجد";
+        const rows = players.map(p => `
+          <div class="word-chip">
+            <span>${p.online === false || p.left ? "⚪" : "🟢"} ${escapeHtml(p.name)}${p.id === r.hostId ? " 👑" : ""}</span>
+            <strong>${Number(p.score) || 0}</strong>
+          </div>`).join("");
         return `
-          <div class="review-card">
-            <div class="between" style="margin-bottom:6px">
+          <div class="review-card stack">
+            <div class="between">
               <strong>غرفة ${escapeHtml(code)}</strong>
-              <span class="badge ${r.status === "closed" ? "btn-rose" : "emerald"}">${statusMap[r.status] || escapeHtml(r.status)}</span>
+              <span class="badge emerald">${statusMap[r.status] || escapeHtml(r.status)}</span>
             </div>
-            <p class="muted">الهوست: <strong>${escapeHtml(hostName)}</strong> — الجولة: <strong>${Number(r.roundNum) || 1}</strong> — الحرف: <strong>${escapeHtml(r.letter || "—")}</strong></p>
-            <p class="muted" style="margin-top:4px">اللاعبون (${players.length}): ${escapeHtml(pNames)}</p>
-            <div class="row" style="margin-top:8px">
-              <button class="btn-rose" style="padding:6px 10px;font-size:.8rem" onclick="devDeleteRoom('${escapeHtml(code)}')">إغلاق وحذف الغرفة</button>
-            </div>
-          </div>
-        `;
+            <p class="muted">الجولة ${Number(r.roundNum) || 1} — الحرف ${escapeHtml(r.letter || "—")}</p>
+            ${rows}
+            <button class="btn-rose icon-btn" onclick="devDeleteRoom('${escapeHtml(code)}')">إغلاق وحذف</button>
+          </div>`;
       }).join("");
     }
 
@@ -1465,29 +1470,61 @@
       }
     };
 
-    $("openDevLoginBtn").onclick = () => {
-      $("devUserInput").value = "";
+    async function openDevPanel(user) {
+      const ok = await state.firebaseDb.ref("admins/" + user.uid).once("value");
+      if (ok.val() !== true) throw new Error("not admin");
+      devAuthenticated = true;
+      $("devLoginModal").classList.add("hidden");
+      cleanupLocalSession();
+      showScreen("devScreen");
+      startDevMonitor();
+    }
+    $("openDevLoginBtn").onclick = async () => {
+      const user = window.firebase && firebase.auth().currentUser;
+      if (user && !user.isAnonymous) {
+        try { return await openDevPanel(user); } catch {}
+      }
+      $("devUserInput").value = localStorage.getItem("horouf_dev_email") || "";
       $("devPassInput").value = "";
       $("devLoginModal").classList.remove("hidden");
     };
     $("devLoginCancelBtn").onclick = () => $("devLoginModal").classList.add("hidden");
     $("devLoginSubmitBtn").onclick = async () => {
       try {
-        const cred = await firebase.auth().signInWithEmailAndPassword($("devUserInput").value.trim(), $("devPassInput").value);
-        const ok = await state.firebaseDb.ref("admins/" + cred.user.uid).once("value");
-        if (ok.val() !== true) throw new Error("not admin");
-        devAuthenticated = true;
-        $("devLoginModal").classList.add("hidden");
-        cleanupLocalSession();
-        showScreen("devScreen");
-        startDevMonitor();
+        const email = $("devUserInput").value.trim();
+        const remember = $("rememberMe").checked;
+        const P = firebase.auth.Auth.Persistence;
+        await firebase.auth().setPersistence(remember ? P.LOCAL : P.SESSION);
+        const cred = await firebase.auth().signInWithEmailAndPassword(email, $("devPassInput").value);
+        await openDevPanel(cred.user);
+        if (remember) localStorage.setItem("horouf_dev_email", email);
+        else localStorage.removeItem("horouf_dev_email");
+        $("devPassInput").value = "";
       } catch { toast("دخول غير مصرح"); }
     };
+    $("devBackBtn").onclick = () => { stopDevMonitor(); devAuthenticated = false; showScreen("authScreen"); };
     $("devLogoutBtn").onclick = async () => {
       stopDevMonitor();
       await firebase.auth().signOut();
       location.reload();
     };
+    $("changePassBtn").onclick = async () => {
+      const oldP = $("oldPass").value, newP = $("newPass").value;
+      if (newP.length < 8) return toast("الجديدة لازم 8 أحرف على الأقل");
+      if (newP !== $("newPass2").value) return toast("الكلمتين مو متطابقة");
+      try {
+        const user = firebase.auth().currentUser;
+        await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, oldP));
+        await user.updatePassword(newP);
+        ["oldPass", "newPass", "newPass2"].forEach(i => $(i).value = "");
+        toast("تم تغيير كلمة المرور");
+      } catch { toast("ما تغيرت، تأكد من الحالية"); }
+    };
+    document.querySelectorAll("[data-eye]").forEach(btn => btn.onclick = () => {
+      const inp = $(btn.dataset.eye);
+      inp.type = inp.type === "password" ? "text" : "password";
+      btn.textContent = inp.type === "password" ? "👁" : "🙈";
+    });
     $("devRefreshBtn").onclick = loadDevRoomsOnce;
     $("devCloseAllActiveBtn").onclick = () => {
       if (!confirm("متأكد تريد إنهاء جميع الجلسات النشطة وإخراج كل اللاعبين؟")) return;
@@ -1563,3 +1600,11 @@
       });
     }
 
+
+    function setTheme(t) {
+      document.documentElement.dataset.theme = t;
+      $("themeBtn").textContent = t === "light" ? "🌙" : "☀️";
+      localStorage.setItem("horouf_theme", t);
+    }
+    setTheme(localStorage.getItem("horouf_theme") || "dark");
+    $("themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");

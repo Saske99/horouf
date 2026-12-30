@@ -18,6 +18,7 @@
       </div>
       <div class="row">
         <span class="badge emerald hidden" id="roomBadge"></span>
+        <button class="icon-btn" id="themeBtn" title="المظهر">☀️</button>
         <button class="icon-btn hidden" id="soundBtn" title="الصوت">🔊</button>
         <button class="icon-btn btn-rose hidden" id="leaveBtn">خروج</button>
       </div>
@@ -46,6 +47,7 @@
 
     <!-- اللوبي -->
     <section class="card stack hidden" id="lobbyScreen">
+      <button class="mode-switch hidden" id="toggleHostSpectateBtn"></button>
       <div class="between">
         <div>
           <h3>غرفة الانتظار</h3>
@@ -59,7 +61,6 @@
           <span class="muted">مدة الجولة (مثبّتة)</span>
           <span class="badge host">60 ثانية</span>
         </div>
-        <button class="btn-sky" id="toggleHostSpectateBtn">وضع الهوست: مشارك (يقدر يراقب)</button>
         <button class="btn-gold" id="startRoundBtn">ابدأ الجولة</button>
       </div>
       <p class="muted" id="waitingHostMsg">بانتظار الهوست يبدأ الجولة...</p>
@@ -126,26 +127,37 @@
     <!-- لوحة المطور -->
     <section class="card stack hidden" id="devScreen">
       <div class="between">
-        <div>
-          <h3>لوحة مراقبة المطور</h3>
-          <p class="muted">مرحباً عدي — مراقبة حية للغرف واللاعبين</p>
+        <div><h3>لوحة المطور</h3><p class="muted">مرحباً عدي</p></div>
+        <div class="row">
+          <button class="icon-btn btn-sky" id="devRefreshBtn" title="تحديث">🔄</button>
+          <button class="icon-btn" id="devBackBtn">رجوع للعبة</button>
         </div>
-        <button class="icon-btn btn-rose" id="devLogoutBtn">خروج المطور</button>
       </div>
-      <div class="row" style="flex-wrap:wrap">
+      <div class="stats">
         <span class="badge host" id="devRoomsCount">الغرف: 0</span>
         <span class="badge emerald" id="devPlayersCount">اللاعبون: 0</span>
         <span class="badge" id="devActiveRoundsCount">جولات نشطة: 0</span>
       </div>
-      <div class="row" style="flex-wrap:wrap">
-        <button class="btn-sky" style="flex:1;padding:9px;font-size:.84rem;min-width:120px" id="devRefreshBtn">تحديث الآن</button>
-        <button class="btn-gold" style="flex:1;padding:9px;font-size:.84rem;min-width:120px" id="devCleanClosedBtn">حذف الغرف المغلقة</button>
-      </div>
-      <div class="row" style="flex-wrap:wrap">
-        <button class="btn-rose" style="flex:1;padding:9px;font-size:.84rem;min-width:120px" id="devCloseAllActiveBtn">إنهاء جميع الجلسات النشطة</button>
-        <button class="btn-rose" style="flex:1;padding:9px;font-size:.84rem;min-width:120px;background:rgba(239,68,68,0.28);border-color:rgba(239,68,68,0.6)" id="devDeleteAllRoomsBtn">حذف كل الغرف والداتا</button>
-      </div>
       <div class="stack" id="devRoomsList"></div>
+
+      <details class="dev-box">
+        <summary>🔑 تغيير كلمة المرور</summary>
+        <div class="stack">
+          <div class="pw"><input id="oldPass" type="password" placeholder="كلمة المرور الحالية" autocomplete="current-password" /><button type="button" class="eye" data-eye="oldPass" aria-label="إظهار كلمة المرور">👁</button></div>
+          <div class="pw"><input id="newPass" type="password" placeholder="الجديدة (8 أحرف على الأقل)" autocomplete="new-password" /><button type="button" class="eye" data-eye="newPass" aria-label="إظهار كلمة المرور">👁</button></div>
+          <div class="pw"><input id="newPass2" type="password" placeholder="أعد كتابة الجديدة" autocomplete="new-password" /><button type="button" class="eye" data-eye="newPass2" aria-label="إظهار كلمة المرور">👁</button></div>
+          <button class="btn-gold" id="changePassBtn">حفظ</button>
+        </div>
+      </details>
+      <details class="dev-box danger">
+        <summary>⚠️ منطقة الخطر</summary>
+        <div class="stack">
+          <button class="btn-gold" id="devCleanClosedBtn">حذف الغرف المغلقة</button>
+          <button class="btn-rose" id="devCloseAllActiveBtn">إنهاء جميع الجلسات النشطة</button>
+          <button class="btn-rose" id="devDeleteAllRoomsBtn">حذف كل الغرف والداتا</button>
+        </div>
+      </details>
+      <button class="btn-rose" id="devLogoutBtn">تسجيل خروج المطور</button>
     </section>
 
     <!-- النتائج -->
@@ -231,12 +243,19 @@
       <span class="badge host" style="align-self:center">دخول المطور</span>
       <h2 style="font-size:1.35rem;color:var(--gold);text-align:center">تسجيل دخول المطور</h2>
       <input id="devUserInput" type="email" placeholder="إيميل المطور" autocomplete="username" />
-      <input id="devPassInput" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
+      <div class="pw"><input id="devPassInput" type="password" placeholder="كلمة المرور" autocomplete="current-password" /><button type="button" class="eye" data-eye="devPassInput" aria-label="إظهار كلمة المرور">👁</button></div>
+      <label class="remember"><input type="checkbox" id="rememberMe" checked /> تذكرني على هذا الجهاز</label>
       <div class="row">
         <button class="btn-gold" style="flex:1" id="devLoginSubmitBtn">دخول</button>
         <button class="btn-rose" style="flex:1" id="devLoginCancelBtn">إلغاء</button>
       </div>
     </div>
+  </div>
+
+  <div class="ai-overlay hidden" id="aiOverlay" role="status">
+    <div class="ai-orb"><span>✨</span></div>
+    <strong>الذكاء الاصطناعي دا يحكّم</strong>
+    <div class="ai-dots"><i></i><i></i><i></i></div>
   </div>
 
   <div class="toast hidden" id="toast"></div>
