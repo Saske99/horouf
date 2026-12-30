@@ -16,7 +16,7 @@
       { key: "object", label: "جماد" },
       { key: "place", label: "مدينة أو بلد" }
     ];
-    const JUDGE_URL = ""; // ضع هنا رابط الـ Worker
+    const JUDGE_URL = "/api/judge"; // ضع هنا رابط الـ Worker
     const DOTLESS_SENTENCE = "جملة من 3 كلمات بدون نقاط";
     const DOTLESS_LETTERS = "احدرسصطعكلمهو";
     const TARGET_SCORE = 1000;
