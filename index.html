@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>حروف — لعبة جماعية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="card between">
+      <div>
+        <div class="brand">حر<span>وف</span></div>
+        <p class="muted" id="modeLabel">وضع المعاينة المحلي</p>
+      </div>
+      <div class="row">
+        <span class="badge emerald hidden" id="roomBadge"></span>
+        <button class="icon-btn hidden" id="soundBtn" title="الصوت">🔊</button>
+        <button class="icon-btn btn-rose hidden" id="leaveBtn">خروج</button>
+      </div>
+    </header>
+
+    <div id="roomNoticeBanner" class="badge hidden" style="align-self:center;background:rgba(245,185,66,0.18);color:#fde68a;border-color:rgba(245,185,66,0.42);padding:7px 14px;font-size:.88rem;text-align:center"></div>
+
+    <!-- الدخول -->
+    <section class="card stack" id="authScreen">
+      <h2>ابدأ جلسة أو انضم لصديقك</h2>
+      <div class="field-group">
+        <label class="field-label" for="nameInput">
+          <span>اسمك داخل الغرفة <span style="color:var(--rose)">*</span></span>
+          <span class="muted" style="font-size:.78rem">إجباري</span>
+        </label>
+        <input id="nameInput" placeholder="اكتب اسمك هنا (مطلوب)" maxlength="20" aria-required="true" />
+        <div class="field-error-msg hidden" id="nameErrorMsg">⚠️ ضروري تكتب اسمك قبل الإنشاء أو الانضمام</div>
+      </div>
+      <button class="btn-gold" id="createRoomBtn">إنشاء غرفة جديدة (هوست)</button>
+      <button class="btn-sky" id="openDevLoginBtn" style="background:rgba(148,163,184,0.14);color:#e2e8f0;border-color:rgba(148,163,184,0.28)">دخول المطور</button>
+      <div class="row">
+        <input id="roomCodeInput" placeholder="كود الغرفة (مثلاً ABCD)" maxlength="6" style="flex:1;text-transform:uppercase" />
+        <button class="btn-sky" id="joinRoomBtn">انضمام</button>
+      </div>
+    </section>
+
+    <!-- اللوبي -->
+    <section class="card stack hidden" id="lobbyScreen">
+      <div class="between">
+        <div>
+          <h3>غرفة الانتظار</h3>
+          <p class="muted" id="hostNameLabel"></p>
+        </div>
+        <button class="icon-btn btn-sky" id="copyCodeBtn">نسخ الكود</button>
+      </div>
+      <div class="stack" id="lobbyPlayers"></div>
+      <div id="hostControls" class="stack hidden">
+        <div class="between">
+          <span class="muted">مدة الجولة (مثبّتة)</span>
+          <span class="badge host">60 ثانية</span>
+        </div>
+        <button class="btn-sky" id="toggleHostSpectateBtn">وضع الهوست: مشارك (يقدر يراقب)</button>
+        <button class="btn-gold" id="startRoundBtn">ابدأ الجولة</button>
+      </div>
+      <p class="muted" id="waitingHostMsg">بانتظار الهوست يبدأ الجولة...</p>
+    </section>
+
+    <!-- دوران الحرف -->
+    <section class="card stack hidden" id="spinScreen">
+      <div id="spinHardBanner" class="badge hidden" style="align-self:center;background:rgba(251,113,133,0.22);color:#fecdd3;border-color:rgba(251,113,133,0.48);font-size:.95rem;padding:7px 14px">🔥 تحدي صعب — كل خامس جولة!</div>
+      <p class="muted" id="spinCaption" style="text-align:center">جاري اختيار الحرف والخانة السادسة...</p>
+      <div class="letter-box" id="spinnerLetter">ا</div>
+      <p class="muted hidden" id="spinnerWildcard" style="text-align:center"></p>
+    </section>
+
+    <!-- اللعب -->
+    <section class="card stack hidden" id="playScreen">
+      <div class="between">
+        <div class="row" style="flex-wrap:wrap">
+          <span class="badge host" style="font-size:1.1rem">الحرف: <span id="playLetter"></span></span>
+          <span class="badge hidden" id="wildcardBadge"></span>
+          <span class="badge hidden" id="playHardBadge" style="background:rgba(251,113,133,0.22);color:#fecdd3;border-color:rgba(251,113,133,0.48)">🔥 تحدي صعب</span>
+        </div>
+        <div class="timer" id="playTimer">01:00</div>
+      </div>
+
+      <div class="stack" id="categoriesForm"></div>
+
+      <div class="between" style="margin-top:4px">
+        <span class="muted" id="saveStatusLabel">حفظ تلقائي مفعّل</span>
+        <button class="btn-emerald" id="submitSheetBtn">إرسال وإنهاء الجولة</button>
+      </div>
+
+      <div class="card stack hidden" id="hostLiveWatchPanel" style="background:rgba(11,19,32,0.65);border-color:rgba(245,185,66,0.32)">
+        <div class="between">
+          <div>
+            <h3 style="font-size:1.05rem">مراقبة اللاعبين المباشرة (هوست)</h3>
+            <p class="muted" id="hostWatchHint">اضغط على أي لاعب لمتابعة كتابته لحظة بلحظة</p>
+          </div>
+          <span class="badge host" id="hostWatchCount">0 لاعب</span>
+        </div>
+        <div class="stack" id="hostWatchPlayersList"></div>
+        <div class="spy-preview hidden" id="hostWatchPreview"></div>
+      </div>
+    </section>
+
+    <!-- التحكيم -->
+    <section class="card stack hidden" id="reviewScreen">
+      <div class="between">
+        <div>
+          <h3>التحكيم والمراجعة</h3>
+          <p class="muted">الحرف: <strong id="reviewLetter"></strong> — الخانة السادسة: <strong id="reviewWildcard"></strong></p>
+        </div>
+        <span class="badge host" id="reviewProgress">1 / 1</span>
+      </div>
+      <div class="stack" id="reviewList"></div>
+      <div class="stack" style="gap:8px;margin-top:4px">
+        <p class="muted" id="reviewApprovalCount" style="text-align:center">الموافقون: 0 / 0</p>
+        <div class="row">
+          <button class="btn-emerald" style="flex:1" id="approveReviewBtn">قبول</button>
+          <button class="btn-gold hidden" style="flex:1" id="hostForceAdvanceBtn">اعتماد وتجاوز للتالي</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- لوحة المطور -->
+    <section class="card stack hidden" id="devScreen">
+      <div class="between">
+        <div>
+          <h3>لوحة مراقبة المطور</h3>
+          <p class="muted">مرحباً عدي — مراقبة حية للغرف واللاعبين</p>
+        </div>
+        <button class="icon-btn btn-rose" id="devLogoutBtn">خروج المطور</button>
+      </div>
+      <div class="row" style="flex-wrap:wrap">
+        <span class="badge host" id="devRoomsCount">الغرف: 0</span>
+        <span class="badge emerald" id="devPlayersCount">اللاعبون: 0</span>
+        <span class="badge" id="devActiveRoundsCount">جولات نشطة: 0</span>
+      </div>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn-sky" style="flex:1;padding:9px;font-size:.84rem;min-width:120px" id="devRefreshBtn">تحديث الآن</button>
+        <button class="btn-gold" style="flex:1;padding:9px;font-size:.84rem;min-width:120px" id="devCleanClosedBtn">حذف الغرف المغلقة</button>
+      </div>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn-rose" style="flex:1;padding:9px;font-size:.84rem;min-width:120px" id="devCloseAllActiveBtn">إنهاء جميع الجلسات النشطة</button>
+        <button class="btn-rose" style="flex:1;padding:9px;font-size:.84rem;min-width:120px;background:rgba(239,68,68,0.28);border-color:rgba(239,68,68,0.6)" id="devDeleteAllRoomsBtn">حذف كل الغرف والداتا</button>
+      </div>
+      <div class="stack" id="devRoomsList"></div>
+    </section>
+
+    <!-- النتائج -->
+    <section class="card stack hidden" id="resultsScreen">
+      <div class="between">
+        <div>
+          <h3>الترتيب النهائي</h3>
+          <p class="muted">الهدف للفوز بالمباراة: <strong>1000 نقطة</strong></p>
+        </div>
+        <span class="badge host" id="bonusSummary"></span>
+      </div>
+      <div id="matchWinnerBanner" class="locked-box hidden" style="text-align:center;background:rgba(245,185,66,0.16);border-color:rgba(245,185,66,0.45);color:#fde68a"></div>
+      <div class="stack" id="leaderboard"></div>
+      <button class="btn-gold hidden" id="nextRoundBtn">جولة جديدة</button>
+      <button class="btn-emerald hidden" id="restartMatchBtn">بدء مباراة جديدة (تصفير النقاط من الصفر)</button>
+    </section>
+  </div>
+
+  <!-- نافذة التصويت -->
+  <div class="modal-backdrop hidden" id="voteModal">
+    <div class="modal">
+      <span class="badge host" style="align-self:center">تصويت جماعي</span>
+      <h2 id="voteWord" style="font-size:2.1rem;color:var(--gold)"></h2>
+      <p class="muted" id="voteMeta"></p>
+
+      <div class="row" id="voteButtonsRow">
+        <button class="btn-emerald" style="flex:1" id="voteAcceptBtn">مقبولة</button>
+        <button class="btn-rose" style="flex:1" id="voteRejectBtn">مرفوضة</button>
+      </div>
+      <div class="locked-box hidden" id="myVoteLockedBox"></div>
+
+      <p class="muted" id="voteCountLabel"></p>
+
+      <div class="host-panel hidden" id="hostVotePanel">
+        <div class="row">
+          <button class="btn-gold" style="flex:1" id="applyVoteBtn">اعتماد التصويت</button>
+          <button class="btn-sky" style="flex:1" id="revoteBtn">إعادة التصويت</button>
+        </div>
+        <div class="row">
+          <button class="btn-emerald" style="flex:1;padding:9px;font-size:.85rem" id="forceAcceptBtn">فرض مقبولة</button>
+          <button class="btn-rose" style="flex:1;padding:9px;font-size:.85rem" id="forceRejectBtn">فرض مرفوضة</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة إغلاق الغرفة من الهوست -->
+  <div class="modal-backdrop hidden" id="hostClosedModal">
+    <div class="modal">
+      <span class="badge rose" style="align-self:center;background:rgba(251,113,133,0.18);color:#fecdd3;border-color:rgba(251,113,133,0.38)">تنبيه</span>
+      <h2 style="font-size:1.5rem;color:var(--rose)">الهوست أغلق الغرفة</h2>
+      <p class="muted">انتهت الجلسة وتم إخراج الجميع من الغرفة.</p>
+      <button class="btn-gold" id="hostClosedOkBtn">العودة للشاشة الرئيسية</button>
+    </div>
+  </div>
+
+  <!-- نافذة طلب انضمام لاعب جديد للهوست -->
+  <div class="modal-backdrop hidden" id="joinRequestModal">
+    <div class="modal">
+      <span class="badge host" style="align-self:center">طلب انضمام لاعب جديد</span>
+      <h2 id="joinReqName" style="font-size:1.5rem;color:var(--gold)"></h2>
+      <p class="muted" id="joinReqMeta">يريد الدخول إلى الغرفة — في حال القبول سيتم تصفير النقاط وبدء لعبة جديدة من الصفر.</p>
+      <div class="host-panel">
+        <button class="btn-gold" id="approveResetAllBtn">قبول وبدء لعبة جديدة (من الصفر)</button>
+        <button class="btn-rose" id="rejectJoinReqBtn">رفض الطلب</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة انتظار موافقة الهوست -->
+  <div class="modal-backdrop hidden" id="waitingJoinModal">
+    <div class="modal">
+      <span class="badge emerald" style="align-self:center">بانتظار الهوست</span>
+      <h2 style="font-size:1.35rem;color:var(--gold)">تم إرسال طلب الانضمام</h2>
+      <p class="muted" id="waitingJoinText">بانتظار موافقة الهوست على دخولك...</p>
+      <button class="btn-rose" id="cancelJoinReqBtn">إلغاء الطلب</button>
+    </div>
+  </div>
+
+  <!-- نافذة دخول المطور -->
+  <div class="modal-backdrop hidden" id="devLoginModal">
+    <div class="modal" style="text-align:right">
+      <span class="badge host" style="align-self:center">دخول المطور</span>
+      <h2 style="font-size:1.35rem;color:var(--gold);text-align:center">تسجيل دخول المطور</h2>
+      <input id="devUserInput" type="email" placeholder="إيميل المطور" autocomplete="username" />
+      <input id="devPassInput" type="password" placeholder="كلمة المرور" autocomplete="current-password" />
+      <div class="row">
+        <button class="btn-gold" style="flex:1" id="devLoginSubmitBtn">دخول</button>
+        <button class="btn-rose" style="flex:1" id="devLoginCancelBtn">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <!-- Firebase Realtime Database (Compat SDK) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+
+  <script src="script.js"></script>
+</body>
+</html>
