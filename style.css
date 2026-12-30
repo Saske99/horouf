@@ -225,3 +225,5 @@
 .app-head { position: relative; flex-wrap: nowrap; justify-content: flex-start; }
 .app-head .row { position: absolute; left: 14px; top: 10px; gap: 7px; }
 .app-head .icon-btn { height: 42px; padding: 0 11px; white-space: nowrap; }
+.app-head .brand { font-size: 2.2rem; line-height: 1.4; }
+.app-head #modeLabel { margin-top: 10px; }
