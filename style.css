@@ -173,3 +173,10 @@ dialog li{margin:0 20px 8px 0}
 .orbit b:nth-child(3){bottom:50px;left:4px;top:auto}.orbit b:nth-child(4){bottom:25px;right:18px;left:auto;top:auto}
 @keyframes hover{50%{transform:translateY(-10px) rotate(1.5deg)}}
 @keyframes lid{0%,88%,96%,100%{transform:scaleY(0)}92%{transform:scaleY(1)}}
+
+/* منع إزاحة الصفحة لليسار */
+html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
+.app{grid-template-columns:minmax(0,1fr)}
+.card,.between>*,.player-item>*{min-width:0}
+.badge{white-space:normal;max-width:100%}
+.code-row .badge,.timer{white-space:nowrap}
