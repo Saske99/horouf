@@ -925,6 +925,15 @@
 
         const updateTimer = () => {
           const cur = state.room || r;
+          if (cur.status !== "playing") return;
+          if (allPlayersSubmitted(cur)) {
+            clearInterval(state.tickTimer);
+            $("playTimer").textContent = "✓";
+            $("playTimer").classList.remove("urgent");
+            $("timeBar").style.width = "0%";
+            scheduleAutoReviewForHost(cur, 350);
+            return;
+          }
           const curIsHost = cur.hostId === state.playerId;
           const serverNow = nowServer();
           const maxDuration = cur.duration || ROUND_DURATION_SEC;
@@ -956,8 +965,14 @@
             }
           }
         };
+        clearInterval(state.tickTimer);
+        const timerId = setInterval(() => {
+          // يوقف أي مؤقت قديم حتى ما يبقى يدق بالخلفية
+          if (state.tickTimer !== timerId) return clearInterval(timerId);
+          updateTimer();
+        }, 250);
+        state.tickTimer = timerId;
         updateTimer();
-        state.tickTimer = setInterval(updateTimer, 250);
       }
 
       if (r.status === "review") {
