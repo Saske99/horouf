@@ -203,6 +203,8 @@
     }
     function showScreen(id) {
       if (id !== "reviewScreen") $("aiOverlay").classList.add("hidden");
+      if (["authScreen","modeScreen","devScreen"].includes(id)) localStorage.setItem("horouf_screen", id);
+      else localStorage.setItem("horouf_screen", "room");
       ["authScreen","modeScreen","lobbyScreen","spinScreen","playScreen","reviewScreen","resultsScreen","devScreen"]
         .forEach(s => $(s).classList.toggle("hidden", s !== id));
     }
@@ -1767,17 +1769,42 @@
     if (state.roomCode) $("roomCodeInput").value = state.roomCode;
     $("nameInput").value = localStorage.getItem("horouf_name") || "";
     $("nameInput").addEventListener("change", () => localStorage.setItem("horouf_name", $("nameInput").value.trim()));
+    // بعد تحديث الصفحة نرجع لنفس المكان
+    const savedScreen = localStorage.getItem("horouf_screen") || "authScreen";
+
+    function restoreFallback() {
+      if (savedScreen !== "authScreen" && $("nameInput").value.trim()) $("enterBtn").click();
+      else showScreen("authScreen");
+    }
+
+    async function restoreScreen(user) {
+      try {
+        if (savedScreen === "devScreen" && !user.isAnonymous) return await openDevPanel(user);
+        if (state.roomCode) {
+          const snap = await state.firebaseDb.ref("rooms/" + state.roomCode).once("value");
+          const me = snap.val()?.players?.[user.uid];
+          if (me && !me.kicked) {
+            subscribeRoom(state.roomCode);
+            if (me.left) rejoinRoom();
+            return;
+          }
+        }
+      } catch (e) { console.error(e); }
+      restoreFallback();
+    }
+
     if (state.firebaseDb) {
+      // نخفي الصفحة الأولى لحظة حتى ما تومض قبل الرجوع
+      if (savedScreen !== "authScreen") $("authScreen").classList.add("hidden");
+      setTimeout(() => {
+        if (!document.querySelector("section:not(.hidden)")) $("authScreen").classList.remove("hidden");
+      }, 6000);
       state.playerId = "";
-      firebase.auth().onAuthStateChanged(async (user) => {
+      firebase.auth().onAuthStateChanged((user) => {
         if (!user) return firebase.auth().signInAnonymously().catch(() => toast("تعذر تسجيل الدخول"));
         const first = !state.playerId;
         state.playerId = user.uid;
-        if (first && state.roomCode && user.isAnonymous) {
-          const snap = await state.firebaseDb.ref("rooms/" + state.roomCode).once("value");
-          const me = snap.val()?.players?.[user.uid];
-          if (me && !me.kicked) { subscribeRoom(state.roomCode); if (me.left) rejoinRoom(); }
-        }
+        if (first) restoreScreen(user);
       });
     }
 
