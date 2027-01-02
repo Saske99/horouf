@@ -17,7 +17,7 @@ export default async (req) => {
       if (!room || room.hostId !== uid || room.status !== "review") return reply({ error: "forbidden" }, 403);
 
       const items = [];
-      for (const [pid, p] of Object.entries(room.players || {}).slice(0, 20)) {
+      for (const [pid, p] of Object.entries(room.players || {}).filter(([, p]) => !p.bot && !p.left).slice(0, 20)) {
         for (const [cat, word] of Object.entries(p.answers || {})) {
           const category = cat === "wildcard" ? room.wildcard : CATS[cat];
           if (category && word) items.push({ id: `${pid}_${cat}`, category, answer: String(word).slice(0, 80) });

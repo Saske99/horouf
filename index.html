@@ -4,11 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>حروف — لعبة جماعية</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
-<meta name="theme-color" content="#6c3bff">
+<meta name="theme-color" content="#21172c">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -27,26 +24,62 @@
       </div>
     </header>
 
-    <div id="roomNoticeBanner" class="badge hidden" style="align-self:center;background:rgba(245,185,66,0.18);color:#fde68a;border-color:rgba(245,185,66,0.42);padding:7px 14px;font-size:.88rem;text-align:center"></div>
-
     <!-- الدخول -->
-    <section class="card stack" id="authScreen">
-      <button type="button" onclick="document.getElementById('howTo').showModal()">❓ شلون ألعب</button>
-      <h2>ابدأ جلسة أو انضم لصديقك</h2>
-      <div class="field-group">
-        <label class="field-label" for="nameInput">
-          <span>اسمك داخل الغرفة <span style="color:var(--rose)">*</span></span>
-          <span class="muted" style="font-size:.78rem">إجباري</span>
-        </label>
-        <input id="nameInput" placeholder="اكتب اسمك هنا (مطلوب)" maxlength="20" aria-required="true" />
-        <div class="field-error-msg hidden" id="nameErrorMsg">⚠️ ضروري تكتب اسمك قبل الإنشاء أو الانضمام</div>
+    <section class="home" id="authScreen">
+      <div class="hero">
+        <div>
+          <h1>حرف واحد.<br><em>ستّ خانات.</em></h1>
+          <p class="muted">يطلع حرف، وعندك دقيقة. من اسم الإنسان للخانة المفاجأة، شكد كلمة تلحق تكتب؟</p>
+        </div>
+        <div class="game-art" aria-hidden="true">
+          <div class="art-tag">⏱ ٦٠ ثانية</div>
+          <span class="art-tile tile-s">س</span>
+          <span class="art-tile tile-m">م</span>
+          <span class="art-tile tile-b">ب</span>
+          <span class="art-caption">أنسان· حيوان · نبات · جماد · بلد</span>
+        </div>
       </div>
-      <button class="btn-gold" id="createRoomBtn">إنشاء غرفة جديدة (هوست)</button>
-      <button id="openDevLoginBtn">دخول المطور</button>
-      <div class="row">
-        <input id="roomCodeInput" placeholder="كود الغرفة (مثلاً ABCD)" maxlength="6" style="flex:1;text-transform:uppercase" />
-        <button class="btn-sky" id="joinRoomBtn">انضمام</button>
+      <div class="card stack">
+        <div class="field-group">
+          <label class="field-label" for="nameInput">اسمك</label>
+          <input id="nameInput" placeholder="اكتب اسمك هنا" maxlength="20" aria-required="true" />
+          <div class="field-error-msg hidden" id="nameErrorMsg">⚠️ ضروري تكتب اسمك أولاً</div>
+        </div>
+        <button class="btn-gold" id="enterBtn">يلا نلعب ←</button>
       </div>
+      <div class="rules">
+        <div><b>أ</b><h3>حرف عشوائي</h3><p class="muted">كل جولة تبدأ بحرف جديد</p></div>
+        <div><b>⏱</b><h3>دقيقة واحدة</h3><p class="muted">عبّي الخانات الست قبل ما يخلص الوقت</p></div>
+        <div><b>✦</b><h3>نقاط وبونص</h3><p class="muted">الفريدة 10 والمكررة 5، وبونص للسرعة</p></div>
+      </div>
+      <div class="row home-links">
+        <button type="button" onclick="document.getElementById('howTo').showModal()">❓ شلون ألعب</button>
+        <button id="openDevLoginBtn">دخول المطور</button>
+      </div>
+      <p class="muted version">حروف v1.6.2</p>
+    </section>
+
+    <!-- اختيار التحدي -->
+    <section class="card stack hidden" id="modeScreen">
+      <h2 id="helloName">اختار التحدي</h2>
+      <button class="choice" id="soloBtn"><strong>تحدي فردي 🤖</strong><small>ضد لاعبين محاكيين</small></button>
+      <button class="choice" id="groupBtn"><strong>تحدي جماعي 👨‍👩‍👦</strong><small>ويا أصدقائك</small></button>
+      <div class="stack hidden" id="soloBox">
+        <div class="row target-pick">
+          <span class="muted">هدف الفوز:</span>
+          <button type="button" class="seg" data-target="500">500 نقطة</button>
+          <button type="button" class="seg" data-target="1000">1000 نقطة</button>
+        </div>
+        <button class="btn-gold" id="soloStartBtn">ابدأ اللعب</button>
+      </div>
+      <div class="stack hidden" id="groupBox">
+        <button class="btn-gold" id="createRoomBtn">إنشاء غرفة جديدة (هوست)</button>
+        <div class="row">
+          <input id="roomCodeInput" placeholder="كود الغرفة" maxlength="6" style="flex:1;text-transform:uppercase" />
+          <button class="btn-sky" id="joinRoomBtn">انضمام</button>
+        </div>
+      </div>
+      <button id="modeBackBtn">رجوع</button>
     </section>
 
     <!-- اللوبي -->
@@ -54,16 +87,22 @@
       <button class="mode-switch hidden" id="toggleHostSpectateBtn"></button>
       <div class="between">
         <div>
-          <h3>غرفة الانتظار</h3>
+          <h3 id="lobbyTitle">غرفة الانتظار</h3>
           <p class="muted" id="hostNameLabel"></p>
         </div>
-        <div class="code-row">
+        <div class="code-row" id="codeRow">
           <span class="badge emerald hidden" id="roomBadge"></span>
           <button class="icon-btn btn-sky" id="copyCodeBtn">نسخ الكود</button>
         </div>
       </div>
       <div class="stack" id="lobbyPlayers"></div>
+      <p class="muted" id="targetInfo"></p>
       <div id="hostControls" class="stack hidden">
+        <div class="row target-pick">
+          <span class="muted">هدف الفوز:</span>
+          <button type="button" class="seg" data-target="500">500 نقطة</button>
+          <button type="button" class="seg" data-target="1000">1000 نقطة</button>
+        </div>
         <div class="between">
           <span class="muted">مدة الجولة (مثبّتة)</span>
           <span class="badge host">60 ثانية</span>
@@ -122,22 +161,17 @@
           <h3>التحكيم والمراجعة</h3>
           <p class="muted">الحرف: <strong id="reviewLetter"></strong> — الخانة السادسة: <strong id="reviewWildcard"></strong></p>
         </div>
-        <span class="badge host" id="reviewProgress">1 / 1</span>
       </div>
+      <p class="badge hidden" id="aiOffNote">الذكاء الاصطناعي مغلق، راجعوا الإجابات بالتصويت</p>
       <div class="stack" id="reviewList"></div>
-      <div class="stack" style="gap:8px;margin-top:4px">
-        <p class="muted" id="reviewApprovalCount" style="text-align:center">الموافقون: 0 / 0</p>
-        <div class="row">
-          <button class="btn-emerald" style="flex:1" id="approveReviewBtn">قبول</button>
-          <button class="btn-gold hidden" style="flex:1" id="hostForceAdvanceBtn">اعتماد وتجاوز للتالي</button>
-        </div>
-      </div>
+      <button class="btn-gold hidden" id="hostForceAdvanceBtn">اعتماد النتيجة ←</button>
+      <p class="muted hidden" id="reviewWait" style="text-align:center">بانتظار الهوست يعتمد النتيجة...</p>
     </section>
 
     <!-- لوحة المطور -->
     <section class="card stack hidden" id="devScreen">
       <div class="between">
-        <div><h3>لوحة المطور</h3><p class="muted">مرحباً عدي</p></div>
+        <div><h3>لوحة المطور</h3><p class="muted">مرحباً أستاذ عدي</p></div>
         <div class="row">
           <button class="icon-btn btn-sky" id="devRefreshBtn" title="تحديث">🔄</button>
           <button class="icon-btn" id="devBackBtn">رجوع للعبة</button>
@@ -148,8 +182,24 @@
         <span class="badge emerald" id="devPlayersCount">اللاعبون: 0</span>
         <span class="badge" id="devActiveRoundsCount">جولات نشطة: 0</span>
       </div>
+      <div class="dev-box stack">
+        <strong>🤖 الذكاء الاصطناعي</strong>
+        <button class="mode-switch" id="aiSoloBtn"></button>
+        <button class="mode-switch" id="aiGroupBtn"></button>
+      </div>
       <div class="stack" id="devRoomsList"></div>
 
+      <details class="dev-box" id="bankBox">
+        <summary>📚 بنك الإجابات</summary>
+        <div class="stack">
+          <div class="row"><select id="bankLetter"></select><select id="bankCat"></select></div>
+          <input id="bankSearch" placeholder="بحث بالقائمة" />
+          <div class="row"><input id="bankAddInput" placeholder="إضافة (تگدر تفصل بفاصلة)" /><button class="btn-emerald" id="bankAddBtn">إضافة</button></div>
+          <span class="badge" id="bankCount"></span>
+          <div class="bank-list" id="bankList"></div>
+          <button id="bankResetBtn">إرجاع القائمة الأصلية</button>
+        </div>
+      </details>
       <details class="dev-box">
         <summary>🔑 تغيير كلمة المرور</summary>
         <div class="stack">
@@ -175,14 +225,15 @@
       <div class="between">
         <div>
           <h3>الترتيب النهائي</h3>
-          <p class="muted">الهدف للفوز بالمباراة: <strong>1000 نقطة</strong></p>
+          <p class="muted">الهدف للفوز: <strong id="targetLabel"></strong></p>
         </div>
         <span class="badge host" id="bonusSummary"></span>
       </div>
       <div id="matchWinnerBanner" class="locked-box hidden" style="text-align:center;background:rgba(245,185,66,0.16);border-color:rgba(245,185,66,0.45);color:#fde68a"></div>
+      <div><p class="muted" id="scoreText"></p><progress id="scoreProgress" value="0" max="1000"></progress></div>
       <div class="stack" id="leaderboard"></div>
       <button class="btn-gold hidden" id="nextRoundBtn">جولة جديدة</button>
-      <button class="btn-emerald hidden" id="restartMatchBtn">بدء مباراة جديدة (تصفير النقاط من الصفر)</button>
+      <button class="btn-emerald hidden" id="restartMatchBtn">بدء مباراة جديدة</button>
     </section>
   </div>
 
@@ -231,7 +282,7 @@
       <h2 id="joinReqName" style="font-size:1.5rem;color:var(--gold)"></h2>
       <p class="muted" id="joinReqMeta">يريد الدخول إلى الغرفة — في حال القبول سيتم تصفير النقاط وبدء لعبة جديدة من الصفر.</p>
       <div class="host-panel">
-        <button class="btn-gold" id="approveResetAllBtn">قبول وبدء لعبة جديدة (من الصفر)</button>
+        <button class="btn-gold" id="approveResetAllBtn">قبول وبدء لعبة جديدة</button>
         <button class="btn-rose" id="rejectJoinReqBtn">رفض الطلب</button>
       </div>
     </div>
@@ -265,7 +316,7 @@
   <div class="ai-overlay hidden" id="aiOverlay" role="status">
     <div class="judge">
       <div class="orbit"><b>ح</b><b>ر</b><b>و</b><b>ف</b></div>
-      <div class="robot"><img src="judge.jpg" alt=""><i class="lid l"></i><i class="lid r"></i></div>
+      <div class="robot"><img src="judge.webp" alt=""><i class="lid l"></i><i class="lid r"></i></div>
     </div>
     <strong>الذكاء الاصطناعي دا يحكّم</strong>
     <div class="judge-msgs"><span>دا يقرا الإجابات…</span><span>دا يدقق الكلمات…</span><span>لحظة ويطلع الحكم…</span></div>
@@ -278,17 +329,24 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 
+  <dialog id="leaveDialog">
+    <h3>تطلع من اللعبة؟</h3>
+    <p class="muted">إذا إنت الهوست راح تنغلق الغرفة على الكل.</p>
+    <div class="row"><button style="flex:1" id="leaveCancelBtn">كمّل اللعب</button><button class="btn-rose" style="flex:1" id="leaveConfirmBtn">خروج</button></div>
+  </dialog>
+
   <dialog id="howTo">
     <h3>شلون ألعب</h3>
     <ul>
       <li>يطلع حرف، وعندك 60 ثانية تملي الخانات.</li>
       <li>الكلمة الفريدة 10 نقاط، والمكررة 5.</li>
       <li>إذا الخمسة الأساسية مقبولة وأرسلت بسرعة تاخذ بونص.</li>
-      <li>الذكاء الاصطناعي يحكّم، وتگدرون تعترضون بالتصويت.</li>
-      <li>كل خامس جولة تحدي صعب، والفوز عند 1000 نقطة.</li>
+      <li>الذكاء الاصطناعي يحكّم، وبالتحدي الجماعي تگدرون تعترضون بالتصويت.</li>
+      <li>كل خامس جولة تحدي صعب، والفوز عند 500 أو 1000 نقطة حسب اختياركم.</li>
     </ul>
     <form method="dialog"><button class="btn-gold">يلا نلعب</button></form>
   </dialog>
+<script src="bank.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

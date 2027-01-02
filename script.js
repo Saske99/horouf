@@ -19,7 +19,9 @@
     const JUDGE_URL = "/api/judge"; // ضع هنا رابط الـ Worker
     const DOTLESS_SENTENCE = "جملة من 3 كلمات بدون نقاط";
     const DOTLESS_LETTERS = "احدرسصطعكلمهو";
-    const TARGET_SCORE = 1000;
+    const TARGETS = [500, 1000];
+    const BOTS = [{ id: "bot_alaa", name: "علاء" }, { id: "bot_sara", name: "سارة" }];
+    const targetOf = (room) => TARGETS.includes(room?.target) ? room.target : 1000;
     const ROUND_DURATION_SEC = 60;
     const EASY_WILDCARDS = [
       "أكلة", "أكلة شعبية", "مهنة", "ماركة", "شخصية مشهورة",
@@ -106,6 +108,8 @@
     localStorage.setItem("horouf_pid", state.playerId);
 
     const $ = (id) => document.getElementById(id);
+    const drawn = {};
+    const setHtml = (id, html) => { if (drawn[id] !== html) { $(id).innerHTML = html; drawn[id] = html; } };
     const toast = (msg) => {
       const el = $("toast");
       el.textContent = msg;
@@ -185,10 +189,11 @@
         .replace(/'/g, "&#39;");
     }
     function normalizeAr(str = "") {
-      return str.trim().toLowerCase()
-        .replace(/[\u064B-\u065F\u0670]/g, "")
-        .replace(/[إأآا]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ");
+      return String(str).normalize("NFKC").toLowerCase()
+        .replace(/[\p{Mark}\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu, "")
+        .replace(/[إأآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
     }
+    const ARABIC_ONLY = /^(?:(?=\p{Script=Arabic})\p{Letter}| )+$/u;
     function fmtTime(sec) {
       sec = Math.max(0, Math.ceil(sec));
       return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
@@ -198,7 +203,7 @@
     }
     function showScreen(id) {
       if (id !== "reviewScreen") $("aiOverlay").classList.add("hidden");
-      ["authScreen","lobbyScreen","spinScreen","playScreen","reviewScreen","resultsScreen","devScreen"]
+      ["authScreen","modeScreen","lobbyScreen","spinScreen","playScreen","reviewScreen","resultsScreen","devScreen"]
         .forEach(s => $(s).classList.toggle("hidden", s !== id));
     }
 
@@ -252,9 +257,14 @@
             $("hostClosedModal").classList.remove("hidden");
             return;
           }
+          if (val.players?.[state.playerId]?.kicked) {
+            cleanupLocalSession();
+            toast("الهوست طلعك من الغرفة");
+            return;
+          }
           state.room = val;
           keepPresence(val);
-          render();
+          safeRender();
         });
       } else {
         if (state.demoChannel) state.demoChannel.close();
@@ -398,7 +408,7 @@
       if ($("nameInput").value.trim()) clearNameError();
     });
 
-    async function createRoom() {
+    async function createRoom(solo = false) {
       const name = requirePlayerName();
       if (!name) return;
       sfx.ensure();
@@ -410,14 +420,15 @@
       const room = {
         code, hostId: state.playerId, status: "lobby", duration: ROUND_DURATION_SEC,
         letter: "", wildcard: WILDCARDS[0], usedLetters: [], spinEnd: 0, playStart: 0, timerEnd: 0, roundNum: 1,
-        activeVote: null, overrides: {},
+        activeVote: null, overrides: {}, solo, target: state.target,
         players: { [state.playerId]: { id: state.playerId, name, score: 0, answers: {}, finishedAt: null, submittedAt: null } }
       };
+      if (solo) BOTS.forEach(b => { room.players[b.id] = { ...b, bot: true, score: 0 }; });
       state.room = room;
       if (state.firebaseDb) {
         try {
           const res = await state.firebaseDb.ref("rooms/" + code).transaction(cur => cur === null ? room : undefined, undefined, false);
-          if (!res.committed) return createRoom();
+          if (!res.committed) return createRoom(solo);
         } catch (err) { return toast("تعذر إنشاء الغرفة: " + err.message); }
       } else {
         localStorage.setItem("horouf_demo_" + code, JSON.stringify(room));
@@ -451,7 +462,7 @@
       state.pendingJoinSent = false;
       const attemptStartedAt = Date.now();
       const finishJoinAttempt = () => {
-        if (state.pendingJoinSent || state.joinApproved) return;
+        if (state.pendingJoinSent || state.joinApproved || state.roomCode !== code) return;
         const r = state.room;
         if (!r || r.status === "closed") {
           if (Date.now() - attemptStartedAt < 2200) {
@@ -462,11 +473,15 @@
           cleanupLocalSession();
           return;
         }
+        if (r.solo && r.hostId !== state.playerId) {
+          toast("هاي غرفة تحدي فردي");
+          cleanupLocalSession();
+          return;
+        }
         const mine = r.players?.[state.playerId];
         if (mine) {
           state.joinApproved = true;
-          patchRoom({ [`players/${state.playerId}/left`]: false });
-          keepPresence(r);
+          rejoinRoom();
           return;
         }
         const existingByName = findExistingPlayerByName(r, name);
@@ -501,6 +516,49 @@
 
       setTimeout(finishJoinAttempt, 450);
     }
+
+    async function rejoinRoom() {
+      await patchRoom({ [`players/${state.playerId}/left`]: false, [`players/${state.playerId}/online`]: true });
+      registerPresence();
+      if (state.roomRef) {
+        const snap = await state.roomRef.once("value").catch(() => null);
+        if (snap?.val()) state.room = snap.val();
+      }
+      safeRender();
+    }
+
+    async function aiEnabled(mode) {
+      if (!state.firebaseDb) return localStorage.getItem("horouf_ai_" + mode) !== "off";
+      try {
+        const snap = await Promise.race([
+          state.firebaseDb.ref("settings/ai/" + mode).once("value"),
+          new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 2500))
+        ]);
+        return snap.val() !== false;
+      } catch { return true; }
+    }
+
+    const AI_SWITCHES = { solo: ["aiSoloBtn", "التحدي الفردي"], group: ["aiGroupBtn", "التحدي الجماعي"] };
+    function paintAiSwitch(mode, on) {
+      const [id, label] = AI_SWITCHES[mode];
+      $(id).textContent = `${label}: الذكاء ${on ? "شغال" : "مطفي"}`;
+      $(id).classList.toggle("on", on);
+      $(id).dataset.on = on ? "1" : "";
+    }
+    async function loadAiSwitches() {
+      for (const mode of Object.keys(AI_SWITCHES)) paintAiSwitch(mode, await aiEnabled(mode));
+    }
+    Object.entries(AI_SWITCHES).forEach(([mode, [id]]) => {
+      $(id).onclick = async () => {
+        const next = !$(id).dataset.on;
+        try {
+          if (state.firebaseDb) await state.firebaseDb.ref("settings/ai/" + mode).set(next);
+          else localStorage.setItem("horouf_ai_" + mode, next ? "on" : "off");
+          paintAiSwitch(mode, next);
+          toast(next ? "تشغل، من الجولة الجاية" : "انطفى، من الجولة الجاية");
+        } catch { toast("ما انحفظ، ضيف قاعدة settings بـ Firebase Rules"); }
+      };
+    });
 
     function pickLetter(used = [], isHard = false) {
       const usedNorm = new Set((used || []).map(l => normalizeAr(l)));
@@ -574,7 +632,8 @@
       return srcList[secureRandomInt(srcList.length)];
     }
 
-    function startRound(nextNum) {
+    async function startRound(nextNum) {
+      if (state.starting) return;
       if (state.room?.hostSpectateOnly && getActivePlayers(state.room).filter(p => p.online !== false).length < 2) {
         return toast("وضع الحكم يحتاج لاعبين اثنين على الأقل");
       }
@@ -608,6 +667,7 @@
         scoredRound: null,
         verdicts: null,
         judged: false,
+        aiFailed: false,
         spinEnd: now + spinDuration,
         playStart: now + spinDuration + lockHoldDuration,
         timerEnd: now + spinDuration + lockHoldDuration + duration * 1000,
@@ -621,7 +681,40 @@
         patch[`players/${pid}/finishedAt`] = null;
         patch[`players/${pid}/submittedAt`] = null;
       });
-      patchRoom(patch);
+      state.starting = true;
+      try {
+        patch.aiOff = !(await aiEnabled(state.room.solo ? "solo" : "group"));
+        for (const [pid, p] of Object.entries(state.room.players || {})) {
+          if (!p.bot) continue;
+          patch[`players/${pid}/answers`] = await botAnswers(finalLetter, wildcard);
+          patch[`players/${pid}/submittedAt`] = patch.playStart + (22 + secureRandomInt(32)) * 1000;
+        }
+        // وقت تحميل الإجابات ما ينحسب من الجولة
+        const delay = nowServer() - now;
+        ["spinEnd", "playStart", "timerEnd"].forEach(k => patch[k] += delay);
+        Object.keys(patch).filter(k => k.startsWith("players/bot_") && k.endsWith("submittedAt")).forEach(k => patch[k] += delay);
+        await patchRoom(patch);
+      } catch (e) {
+        toast("تعذر بدء الجولة: " + e.message);
+      } finally { state.starting = false; }
+    }
+
+    async function botAnswers(letter, wildcard) {
+      const pick = (list) => list.length && secureRandomInt(10) ? list[secureRandomInt(list.length)] : "";
+      const out = {};
+      for (const c of BASE_CATEGORIES) out[c.key] = pick(await Bank.get(letter, c.key));
+      const idx = WILDCARDS.indexOf(wildcard);
+      let list = [];
+      if (idx >= 0) list = await Bank.get(letter, "w" + idx);
+      else {
+        const end = wildcard.match(/تنتهي بـ \((.)\)/);
+        if (end) {
+          for (const c of BASE_CATEGORIES) list.push(...await Bank.get(letter, c.key));
+          list = list.filter(w => normalizeAr(w).endsWith(normalizeAr(end[1])));
+        }
+      }
+      out.wildcard = pick(list);
+      return out;
     }
 
     function getBonusWinnerSlots(playerCount) {
@@ -640,7 +733,9 @@
       if (ov === "reject") return "رفض بالتصويت";
       const w = normalizeAr(raw);
       const rule = catKey === "wildcard" ? (room.wildcard || "") : "";
-      if (w.length < 2) return "قصيرة جداً";
+      const letters = catKey === "wildcard" ? w.replace(/[،؛؟.,!]/g, "") : w;
+      if (!ARABIC_ONLY.test(letters)) return "بس حروف عربية";
+      if (w.replace(/ /g, "").length < 2) return "قصيرة جداً";
       if (rule === DOTLESS_SENTENCE) {
         if (raw.trim().split(/\s+/).length !== 3) return "لازم 3 كلمات";
         if (/[بتةثجخذزشضظغفقنيئپچژگڤ]/.test(raw)) return "بيها حروف منقطة";
@@ -752,27 +847,28 @@
 
       $("roomBadge").textContent = "غرفة " + r.code;
       $("roomBadge").classList.remove("hidden");
-      const noticeBanner = $("roomNoticeBanner");
-      if (r.notice && r.notice.text && (nowServer() - (r.notice.at || 0)) < 12000) {
-        noticeBanner.textContent = r.notice.text;
-        noticeBanner.classList.remove("hidden");
-      } else {
-        noticeBanner.classList.add("hidden");
+      if (r.notice?.text && r.notice.at !== state.lastNoticeAt) {
+        state.lastNoticeAt = r.notice.at;
+        if (nowServer() - (r.notice.at || 0) < 8000) toast(r.notice.text);
       }
       $("soundBtn").classList.remove("hidden");
       $("leaveBtn").classList.remove("hidden");
       clearInterval(state.tickTimer);
 
-      if (r.status === "lobby") {
+      if (r.status === "lobby" && !state.autoStart) {
         showScreen("lobbyScreen");
         $("hostNameLabel").textContent = "الهوست: " + (r.players?.[r.hostId]?.name || "—");
-        $("lobbyPlayers").innerHTML = getActivePlayers(r).map(p => `
+        setHtml("lobbyPlayers", getActivePlayers(r).map(p => `
           <div class="player-item">
             <strong>${escapeHtml(p.name)}</strong>
-            ${p.id === r.hostId ? '<span class="badge host">هوست</span>' : '<span class="muted">جاهز</span>'}
+            <span class="row">${p.id === r.hostId ? '<span class="badge host">هوست</span>' : `<span class="muted">${p.bot ? "لاعب محاكي" : p.online === false ? "منقطع" : "جاهز"}</span>`}${kickButton(r, p)}</span>
           </div>
-        `).join("");
+        `).join(""));
         $("hostControls").classList.toggle("hidden", !isHost);
+        $("lobbyTitle").textContent = r.solo ? "تحدي فردي" : "غرفة الانتظار";
+        $("codeRow").classList.toggle("hidden", Boolean(r.solo));
+        $("targetInfo").textContent = `الفوز عند ${targetOf(r)} نقطة`;
+        document.querySelectorAll(".target-pick button").forEach(b => b.classList.toggle("on", Number(b.dataset.target) === targetOf(r)));
         $("toggleHostSpectateBtn").classList.add("hidden");
         $("waitingHostMsg").classList.toggle("hidden", isHost);
         if (isHost) {
@@ -784,7 +880,7 @@
           $("toggleHostSpectateBtn").textContent = spectateOn
             ? "⚖️ الهوست: حكم (بدون لعب)"
             : "🎮 الهوست: مشارك";
-          $("toggleHostSpectateBtn").className = "mode-switch" + (spectateOn ? " on" : "");
+          $("toggleHostSpectateBtn").className = "mode-switch" + (spectateOn ? " on" : "") + (r.solo ? " hidden" : "");
         }
       }
 
@@ -860,7 +956,7 @@
         $("wildcardBadge").classList.add("hidden");
         $("playHardBadge").classList.toggle("hidden", !r.isHardRound);
         const hostSpectateOnly = isHost && Boolean(r.hostSpectateOnly);
-        const hostCanSpy = isHost && (hostSpectateOnly || state.submittedEarly);
+        const hostCanSpy = isHost && !r.solo && (hostSpectateOnly || state.submittedEarly);
         $("categoriesForm").classList.toggle("hidden", hostSpectateOnly);
         $("submitSheetBtn").classList.toggle("hidden", hostSpectateOnly);
         if (!hostSpectateOnly) {
@@ -977,24 +1073,20 @@
 
       if (r.status === "review") {
         showScreen("reviewScreen");
-        $("aiOverlay").classList.toggle("hidden", Boolean(r.judged));
+        $("aiOverlay").classList.toggle("hidden", Boolean(r.judged || r.aiOff));
+        $("aiOffNote").classList.toggle("hidden", !r.aiOff);
         $("reviewLetter").textContent = r.letter;
         $("reviewWildcard").textContent = r.wildcard || "";
         const activePlayers = getActivePlayers(r);
-        const idx = Math.min(r.reviewIndex || 0, Math.max(0, activePlayers.length - 1));
-        const isLast = idx >= activePlayers.length - 1;
-        $("reviewProgress").textContent = activePlayers.length ? `${idx + 1} / ${activePlayers.length}` : "0 / 0";
-
-        const currentPlayer = activePlayers[idx];
         const { roundPoints } = computeScores(r);
-
-        if (currentPlayer) {
-          const det = roundPoints[currentPlayer.id]?.details || {};
-          $("reviewList").innerHTML = `
+        const canVote = isHost && r.judged && (!r.solo || r.aiFailed);
+        const html = activePlayers.map(player => {
+          const det = roundPoints[player.id]?.details || {};
+          return `
             <div class="review-card">
               <div class="between" style="margin-bottom:8px">
-                <strong>${escapeHtml(currentPlayer.name)}</strong>
-                <span class="badge">${roundPoints[currentPlayer.id]?.pts || 0} نقطة</span>
+                <strong>${escapeHtml(player.name)}</strong>
+                <span class="row"><span class="badge">${r.judged ? (roundPoints[player.id]?.pts || 0) + " نقطة" : "…"}</span>${kickButton(r, player)}</span>
               </div>
               <div class="stack" style="gap:6px">
                 ${cats.map(c => {
@@ -1004,35 +1096,20 @@
                   return `
                     <div class="word-chip">
                       <span><span class="muted">${escapeHtml(c.label)}:</span> <strong>${escapeHtml(item.word)}</strong> <small class="${cls}">(${escapeHtml(tag)})</small></span>
-                      ${isHost && item.word !== "—" ? `<button class="btn-sky" style="padding:4px 9px;font-size:.78rem" onclick="openVote('${escapeHtml(currentPlayer.id)}','${escapeHtml(c.key)}')">تصويت</button>` : ""}
-                    </div>
-                  `;
+                      ${canVote && item.word !== "—" ? `<button class="mini" onclick="openVote('${escapeHtml(player.id)}','${escapeHtml(c.key)}')">تصويت</button>` : ""}
+                    </div>`;
                 }).join("")}
               </div>
-            </div>
-          `;
-        } else {
-          $("reviewList").innerHTML = `<p class="muted" style="text-align:center">لا يوجد لاعبون نشطون للتحكيم.</p>`;
-        }
+            </div>`;
+        }).join("") || `<p class="muted" style="text-align:center">لا يوجد لاعبون نشطون للتحكيم.</p>`;
+        // ما نعيد رسم القائمة إلا إذا تغيرت حتى ما ترمش
+        if (state.reviewHtml !== html) { $("reviewList").innerHTML = html; state.reviewHtml = html; }
 
-        const approvals = r.reviewApprovals || {};
-        const approvedCount = activePlayers.filter(p => approvals[p.id]).length;
-        const iApproved = Boolean(approvals[state.playerId]);
-        $("reviewApprovalCount").textContent = `الموافقون: ${approvedCount} / ${activePlayers.length}`;
-
-        const online = activePlayers.filter(p => p.online !== false);
         if (isHost && !r.judged) judgeRound(r);
-        else if (isHost && online.length && online.every(p => approvals[p.id])) setTimeout(advanceOnce, 0, idx);
-
-        const approveBtn = $("approveReviewBtn");
-        approveBtn.disabled = iApproved || !currentPlayer || !r.judged;
-        approveBtn.textContent = iApproved
-          ? "تمت موافقتك (بانتظار البقية)"
-          : (isLast ? "قبول وعرض النتائج" : "قبول");
-
         const hostBtn = $("hostForceAdvanceBtn");
         hostBtn.classList.toggle("hidden", !isHost);
-        hostBtn.textContent = isLast ? "اعتماد وعرض النتائج" : "اعتماد وتجاوز للتالي";
+        hostBtn.disabled = !r.judged;
+        $("reviewWait").classList.toggle("hidden", isHost);
       }
 
       if (r.status === "results") {
@@ -1043,10 +1120,17 @@
           .map(p => {
             const roundPts = roundPoints[p.id]?.pts || 0;
             const totalScore = alreadyScored ? (p.score || 0) : ((p.score || 0) + roundPts);
-            return { ...p, roundPts, totalScore };
+            const subAt = roundPoints[p.id]?.subAt || Infinity;
+            return { ...p, roundPts, totalScore, subAt };
           })
-          .sort((a, b) => b.totalScore - a.totalScore);
-        const matchWinners = ranked.filter(p => p.totalScore >= TARGET_SCORE);
+          .sort((a, b) => b.totalScore - a.totalScore || b.roundPts - a.roundPts || a.subAt - b.subAt);
+        const target = targetOf(r);
+        const lead = ranked[0]?.totalScore || 0;
+        $("targetLabel").textContent = `${target} نقطة`;
+        $("scoreProgress").max = target;
+        $("scoreProgress").value = Math.min(lead, target);
+        $("scoreText").textContent = `المتصدر: ${lead} / ${target}`;
+        const matchWinners = ranked.filter(p => p.totalScore >= target);
         const hasMatchWinner = matchWinners.length > 0;
         const winnerBanner = $("matchWinnerBanner");
         winnerBanner.classList.toggle("hidden", !hasMatchWinner);
@@ -1058,7 +1142,7 @@
         $("bonusSummary").textContent = bonusWinners.length
           ? `بونص (${bonusWinners.length}/${bonusSlots}): ${bonusWinners.map(w => `${w.name} +${bonusBreakdown[w.id]?.total || 0}`).join("، ")}`
           : "بدون بونص";
-        $("leaderboard").innerHTML = ranked.map((p, i) => {
+        setHtml("leaderboard", ranked.map((p, i) => {
           const b = bonusBreakdown[p.id];
           const bTag = b && b.total > 0
             ? `<span class="badge host" style="margin-right:6px">بونص +${b.total} (${b.baseBonus}${b.wildcardBonus ? "+5 سادسة" : ""})</span>`
@@ -1066,10 +1150,10 @@
           return `
           <div class="player-item">
             <div><strong>#${i + 1} ${escapeHtml(p.name)}</strong> <span class="muted">(+${p.roundPts})</span> ${bTag}</div>
-            <span class="badge emerald">${p.totalScore} نقطة</span>
+            <span class="row"><span class="badge emerald">${p.totalScore} نقطة</span>${kickButton(r, p)}</span>
           </div>
         `;
-        }).join("");
+        }).join(""));
       }
 
       const v = r.activeVote;
@@ -1162,7 +1246,76 @@
       });
     }
 
-    $("createRoomBtn").onclick = createRoom;
+    $("createRoomBtn").onclick = () => createRoom(false);
+    function chooseMode(mode) {
+      $("soloBtn").classList.toggle("on", mode === "solo");
+      $("groupBtn").classList.toggle("on", mode === "group");
+      $("soloBox").classList.toggle("hidden", mode !== "solo");
+      $("groupBox").classList.toggle("hidden", mode !== "group");
+    }
+    function paintTarget() {
+      document.querySelectorAll(".target-pick button").forEach(b => b.classList.toggle("on", Number(b.dataset.target) === state.target));
+    }
+    $("soloBtn").onclick = () => chooseMode("solo");
+    $("soloStartBtn").onclick = async () => {
+      const button = $("soloStartBtn");
+      button.disabled = true;
+      button.textContent = "لحظة...";
+      state.autoStart = true;
+      try {
+        await createRoom(true);
+        if (state.room?.solo) await startRound();
+      } finally {
+        state.autoStart = false;
+        button.disabled = false;
+        button.textContent = "ابدأ اللعب";
+        if (state.room?.status === "lobby") safeRender();
+      }
+    };
+    $("enterBtn").onclick = () => {
+      const name = requirePlayerName();
+      if (!name) return;
+      localStorage.setItem("horouf_name", name);
+      $("helloName").textContent = `هلا ${name}، اختار التحدي`;
+      chooseMode(null);
+      paintTarget();
+      showScreen("modeScreen");
+    };
+    $("nameInput").addEventListener("keydown", e => { if (e.key === "Enter") $("enterBtn").click(); });
+    $("modeBackBtn").onclick = () => showScreen("authScreen");
+    $("groupBtn").onclick = () => chooseMode("group");
+    state.target = Number(localStorage.getItem("horouf_target")) === 500 ? 500 : 1000;
+    document.querySelectorAll(".target-pick button").forEach(b => b.onclick = () => {
+      state.target = Number(b.dataset.target);
+      localStorage.setItem("horouf_target", state.target);
+      paintTarget();
+      if (state.room?.hostId === state.playerId) patchRoom({ target: state.target });
+    });
+
+    function kickButton(room, p) {
+      if (room.hostId !== state.playerId || p.id === room.hostId || p.bot) return "";
+      return `<button class="mini kick" onclick="kickPlayer('${escapeHtml(p.id)}')" aria-label="طرد">طرد ✕</button>`;
+    }
+    window.kickPlayer = (pid) => {
+      const r = state.room;
+      const p = r?.players?.[pid];
+      if (!p || r.hostId !== state.playerId || !confirm(`تطلع ${p.name} من الغرفة؟`)) return;
+      patchRoom({
+        [`players/${pid}/kicked`]: true,
+        [`players/${pid}/left`]: true,
+        [`players/${pid}/online`]: false,
+        notice: { text: `الهوست طلع ${p.name}`, at: nowServer() }
+      });
+    };
+
+    // Enter ينقلك للخانة اللي بعدها
+    $("categoriesForm").addEventListener("keydown", e => {
+      if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      const inputs = [...$("categoriesForm").querySelectorAll("input")];
+      const next = inputs[inputs.indexOf(e.target) + 1];
+      (next || $("submitSheetBtn")).focus();
+    });
     $("joinRoomBtn").onclick = joinRoom;
     $("copyCodeBtn").onclick = () => { navigator.clipboard?.writeText(state.roomCode); toast("تم نسخ الكود"); };
     function cleanupLocalSession() {
@@ -1177,12 +1330,15 @@
       if (state.roomRef) { state.roomRef.off(); state.roomRef = null; }
       if (state.demoChannel) { state.demoChannel.close(); state.demoChannel = null; }
       localStorage.removeItem("horouf_room");
-      state.roomCode = ""; state.room = null; state.lastRoundKey = ""; state.activeSpinKey = "";
+      state.presenceKey = ""; state.reviewHtml = ""; state.roomCode = ""; state.room = null; state.lastRoundKey = ""; state.activeSpinKey = "";
       $("roomBadge").classList.add("hidden"); $("soundBtn").classList.add("hidden"); $("leaveBtn").classList.add("hidden");
       showScreen("authScreen");
     }
 
-    $("leaveBtn").onclick = () => {
+    $("leaveBtn").onclick = () => $("leaveDialog").showModal();
+    $("leaveCancelBtn").onclick = () => $("leaveDialog").close();
+    $("leaveConfirmBtn").onclick = () => {
+      $("leaveDialog").close();
       const isHost = state.room && state.room.hostId === state.playerId;
       if (isHost && state.roomCode) {
         const closePatch = { status: "closed", closedByHost: true, activeVote: null };
@@ -1252,29 +1408,9 @@
       patchRoom(patch);
     }
 
-    function advanceReviewOrFinish() {
-      const r = state.room;
-      if (!r) return;
-      const activePlayers = getActivePlayers(r);
-      const idx = Math.min(r.reviewIndex || 0, Math.max(0, activePlayers.length - 1));
-      if (idx >= activePlayers.length - 1) {
-        finalizeReviewToResults(r);
-      } else {
-        patchRoom({ reviewIndex: idx + 1, reviewApprovals: {} });
-      }
-    }
-
-    $("approveReviewBtn").onclick = () => {
-      if (state.room?.status !== "review") return;
-      patchRoom({ [`reviewApprovals/${state.playerId}`]: true });
-    };
-
-    function advanceOnce(idx) {
-      const r = state.room;
-      if (r?.status === "review" && (r.reviewIndex || 0) === idx) advanceReviewOrFinish();
-    }
-
     async function judgeRound(r) {
+      // مطفي من لوحة المطور: فحص الحروف بس، والباقي بالتصويت
+      if (r.aiOff) return patchRoom({ verdicts: null, judged: true, aiFailed: true });
       const key = `${r.code}_${r.roundNum}_${r.timerEnd}`;
       if (state.judging === key) return;
       state.judging = key;
@@ -1290,15 +1426,24 @@
         } catch (e) { await new Promise(ok => setTimeout(ok, 2000)); }
       }
       toast("الذكاء الاصطناعي ما رد، حكّموا بالتصويت");
-      if (state.room?.status === "review") patchRoom({ judged: true });
+      if (state.room?.status === "review") patchRoom({ judged: true, aiFailed: true });
+    }
+
+    function registerPresence() {
+      if (!state.roomRef) return;
+      state.presenceKey = state.roomCode;
+      const ref = state.roomRef.child(`players/${state.playerId}/online`);
+      ref.onDisconnect().set(false).then(() => ref.set(true)).catch(() => { state.presenceKey = ""; });
+    }
+
+    function safeRender() {
+      try { render(); }
+      catch (e) { console.error(e); toast("خطأ بعرض الشاشة: " + e.message); }
     }
 
     function keepPresence(room) {
       const me = room.players?.[state.playerId];
-      if (me && !me.left && me.online !== true && state.roomRef) {
-        const ref = state.roomRef.child(`players/${state.playerId}/online`);
-        ref.onDisconnect().set(false).then(() => ref.set(true)).catch(() => {});
-      }
+      if (me && !me.left && (me.online !== true || state.presenceKey !== state.roomCode)) registerPresence();
       // نقل الهوست إذا انقطع أكثر من 10 ثواني
       const gone = room.players?.[room.hostId]?.online === false;
       const heir = Object.values(room.players || {}).filter(p => p.online === true && !p.left).map(p => p.id).sort()[0];
@@ -1316,9 +1461,8 @@
     $("hostForceAdvanceBtn").onclick = () => {
       const r = state.room;
       if (!r || r.hostId !== state.playerId || r.status !== "review" || !r.judged) return;
-      advanceReviewOrFinish();
+      finalizeReviewToResults(r);
     };
-
 
     $("approveResetAllBtn").onclick = () => {
       const reqId = state.activeJoinReqId;
@@ -1498,6 +1642,7 @@
       const ok = await state.firebaseDb.ref("admins/" + user.uid).once("value");
       if (ok.val() !== true) throw new Error("not admin");
       devAuthenticated = true;
+      loadAiSwitches();
       $("devLoginModal").classList.add("hidden");
       cleanupLocalSession();
       showScreen("devScreen");
@@ -1608,6 +1753,7 @@
     };
 
     loadFirebaseIfConfigured();
+    bankSetupEditor();
     if (state.roomCode) $("roomCodeInput").value = state.roomCode;
     $("nameInput").value = localStorage.getItem("horouf_name") || "";
     $("nameInput").addEventListener("change", () => localStorage.setItem("horouf_name", $("nameInput").value.trim()));
@@ -1619,7 +1765,8 @@
         state.playerId = user.uid;
         if (first && state.roomCode && user.isAnonymous) {
           const snap = await state.firebaseDb.ref("rooms/" + state.roomCode).once("value");
-          if (snap.val()?.players?.[user.uid]) subscribeRoom(state.roomCode);
+          const me = snap.val()?.players?.[user.uid];
+          if (me && !me.kicked) { subscribeRoom(state.roomCode); if (me.left) rejoinRoom(); }
         }
       });
     }
