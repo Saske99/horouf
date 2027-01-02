@@ -1,6 +1,7 @@
 // بنك الإجابات: ملف لكل (حرف + صنف)، وتعديلات المطور محفوظة بـ Firebase تحت bank/
 const BANK_LETTERS = "ا ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي".split(" ");
 const BANK_CACHE = {};
+const BANK_EDITS = {};
 
 const Bank = {
   letterId(letter) {
@@ -22,39 +23,44 @@ const Bank = {
     const data = BANK_CACHE[url];
     return [...((isWild ? data[key.slice(1)] : data) || [])];
   },
-  async edited(letter, key) {
+  // تعديلات المطور لحرف كامل بطلب واحد، وتبقى دقيقة بالذاكرة
+  editsFor(id, strict = false) {
+    if (strict) delete BANK_EDITS[id];
+    const hit = BANK_EDITS[id];
+    if (hit && Date.now() - hit.at < 60000) return hit.data;
+    const data = Promise.race([
+      state.firebaseDb.ref(`bank/${id}`).once("value").then(snap => snap.val() || {}),
+      new Promise((_, no) => setTimeout(() => no(new Error("timeout")), strict ? 10000 : 2500))
+    ]).catch((e) => { delete BANK_EDITS[id]; if (strict) throw e; return {}; });
+    BANK_EDITS[id] = { at: Date.now(), data };
+    return data;
+  },
+  async edited(letter, key, strict) {
     const id = this.letterId(letter);
-    let value = null;
-    if (state.firebaseDb) {
-      try {
-        const snap = await Promise.race([
-          state.firebaseDb.ref(`bank/${id}/${key}`).once("value"),
-          new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 2500))
-        ]);
-        value = snap.val();
-      } catch { value = null; }
-    } else {
-      value = localStorage.getItem(`horouf_bank_${id}_${key}`);
-    }
+    const value = state.firebaseDb
+      ? (await this.editsFor(id, strict))[key]
+      : localStorage.getItem(`horouf_bank_${id}_${key}`);
     return typeof value === "string" ? value.split("\n").filter(Boolean) : null;
   },
-  async get(letter, key) {
-    return (await this.edited(letter, key)) ?? this.original(letter, key);
+  async get(letter, key, strict) {
+    return (await this.edited(letter, key, strict)) ?? this.original(letter, key);
   },
   async save(letter, key, words) {
     const id = this.letterId(letter);
+    delete BANK_EDITS[id];
     if (state.firebaseDb) return state.firebaseDb.ref(`bank/${id}/${key}`).set(words.join("\n"));
     localStorage.setItem(`horouf_bank_${id}_${key}`, words.join("\n"));
   },
   async reset(letter, key) {
     const id = this.letterId(letter);
+    delete BANK_EDITS[id];
     if (state.firebaseDb) return state.firebaseDb.ref(`bank/${id}/${key}`).remove();
     localStorage.removeItem(`horouf_bank_${id}_${key}`);
   }
 };
 
 // ===== محرر البنك بلوحة المطور =====
-const bankUi = { words: [], letter: "ا", key: "person", request: 0 };
+const bankUi = { words: [], letter: "ا", key: "person", request: 0, loaded: false };
 
 function bankSetupEditor() {
   $("bankLetter").innerHTML = BANK_LETTERS.map(l => `<option value="${l}">حرف ${l}</option>`).join("");
@@ -99,14 +105,16 @@ async function bankLoad() {
   bankUi.key = $("bankCat").value;
   const request = ++bankUi.request;
   bankUi.words = [];
+  bankUi.loaded = false;
   $("bankCount").textContent = "جاري التحميل...";
   $("bankList").innerHTML = "";
   try {
-    const words = await Bank.get(bankUi.letter, bankUi.key);
+    const words = await Bank.get(bankUi.letter, bankUi.key, true);
     if (request !== bankUi.request) return;
     bankUi.words = words;
+    bankUi.loaded = true;
     bankDraw();
-  } catch (e) { $("bankCount").textContent = e.message; }
+  } catch (e) { if (request === bankUi.request) $("bankCount").textContent = "ما تحملت القائمة: " + e.message; }
 }
 
 function bankDraw() {
@@ -133,6 +141,7 @@ async function bankSave(words) {
 }
 
 function bankAdd() {
+  if (!bankUi.loaded) return toast("انتظر القائمة تتحمل");
   const items = $("bankAddInput").value.split(/[،,\n]/).map(s => s.trim()).filter(Boolean);
   if (!items.length) return;
   const have = new Set(bankUi.words.map(normalizeAr));

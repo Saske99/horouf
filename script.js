@@ -681,39 +681,49 @@
         patch[`players/${pid}/finishedAt`] = null;
         patch[`players/${pid}/submittedAt`] = null;
       });
+      // الدوران يبين فوراً، وإجابات المحاكيين تنجلب بالخلفية
+      patch.aiOff = false;
       state.starting = true;
       try {
-        patch.aiOff = !(await aiEnabled(state.room.solo ? "solo" : "group"));
-        for (const [pid, p] of Object.entries(state.room.players || {})) {
-          if (!p.bot) continue;
-          patch[`players/${pid}/answers`] = await botAnswers(finalLetter, wildcard);
-          patch[`players/${pid}/submittedAt`] = patch.playStart + (22 + secureRandomInt(32)) * 1000;
-        }
-        // وقت تحميل الإجابات ما ينحسب من الجولة
-        const delay = nowServer() - now;
-        ["spinEnd", "playStart", "timerEnd"].forEach(k => patch[k] += delay);
-        Object.keys(patch).filter(k => k.startsWith("players/bot_") && k.endsWith("submittedAt")).forEach(k => patch[k] += delay);
-        await patchRoom(patch);
+        const sent = patchRoom(patch);
+        prepareRound(state.roomCode, patch);
+        await sent;
       } catch (e) {
         toast("تعذر بدء الجولة: " + e.message);
       } finally { state.starting = false; }
     }
 
+    async function prepareRound(code, round) {
+      const solo = Boolean(state.room?.solo);
+      const bots = Object.entries(state.room?.players || {}).filter(([, p]) => p.bot).map(([pid]) => pid);
+      const [aiOn, answers] = await Promise.all([
+        aiEnabled(solo ? "solo" : "group"),
+        Promise.all(bots.map(() => botAnswers(round.letter, round.wildcard).catch(() => {
+          toast("إجابات المحاكيين ما انقرت");
+          return {};
+        })))
+      ]);
+      // إذا طلعنا من الغرفة أو بدت جولة ثانية، لا نكتب شي
+      if (state.roomCode !== code || state.room?.timerEnd !== round.timerEnd) return;
+      const patch = { aiOff: !aiOn };
+      bots.forEach((pid, i) => {
+        patch[`players/${pid}/answers`] = answers[i];
+        patch[`players/${pid}/submittedAt`] = round.playStart + (22 + secureRandomInt(32)) * 1000;
+      });
+      patchRoom(patch);
+    }
+
     async function botAnswers(letter, wildcard) {
       const pick = (list) => list.length && secureRandomInt(10) ? list[secureRandomInt(list.length)] : "";
-      const out = {};
-      for (const c of BASE_CATEGORIES) out[c.key] = pick(await Bank.get(letter, c.key));
+      const end = wildcard.match(/تنتهي بـ \((.)\)/);
       const idx = WILDCARDS.indexOf(wildcard);
-      let list = [];
-      if (idx >= 0) list = await Bank.get(letter, "w" + idx);
-      else {
-        const end = wildcard.match(/تنتهي بـ \((.)\)/);
-        if (end) {
-          for (const c of BASE_CATEGORIES) list.push(...await Bank.get(letter, c.key));
-          list = list.filter(w => normalizeAr(w).endsWith(normalizeAr(end[1])));
-        }
-      }
-      out.wildcard = pick(list);
+      const [base, extra] = await Promise.all([
+        Promise.all(BASE_CATEGORIES.map(c => Bank.get(letter, c.key))),
+        idx >= 0 ? Bank.get(letter, "w" + idx) : []
+      ]);
+      const out = {};
+      BASE_CATEGORIES.forEach((c, i) => out[c.key] = pick(base[i]));
+      out.wildcard = pick(end ? base.flat().filter(w => normalizeAr(w).endsWith(normalizeAr(end[1]))) : extra);
       return out;
     }
 
